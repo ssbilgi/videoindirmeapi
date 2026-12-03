@@ -26,6 +26,7 @@
 .youtube.com	TRUE	/	TRUE	1811884594	VISITOR_PRIVACY_METADATA	CgJUUhIEGgAgQw%3D%3D
 .youtube.com	TRUE	/	TRUE	1811816443	__Secure-YNID	CtoBCAUSjAEBDB6PDMOIRJJgpQe18pABGqK1y_KO_RdJEsL4bjPm7BqaAUtQ6pi5xqP3HPpFRXXfr2B_FJX-yoxfL1_APKl9gE_VkznW7a6VfuGZzsFdoViKgncLeMrOILSlw3dS09aFPkLyk5PTS42uoYB1CldmgkFQwcx-1gsbaVDhxGzoEg0ihNqzgaVRoied4CgFMkUBHFj1atouS05lfo2K1dVv3Pb9bSPP9Nczo0mNWLQelJNaWdna9EVfeRYtPfvVMnestw72BcnDBH9VdQJ6BcQ1xHYYWwQ
 .youtube.com	TRUE	/	TRUE	1811816444	__Secure-ROLLOUT_TOKEN	CK-q98DUw-aehgEQnJvNwJa2mAMYwI3zwJa2mAM%3D
+
 # https://curl.haxx.se/rfc/cookie_spec.html
 # This is a generated file! Do not edit.
 
