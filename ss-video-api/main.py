@@ -1,13 +1,14 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 import yt_dlp
+import urllib.request
 
 app = FastAPI(title="SS Yazılım Video API")
 
-# Sadece kendi sitenizden gelen isteklere izin verin (Güvenlik)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Canlıya alınca ["https://ssbilgi.com", "https://isyazilim.com"] yapabilirsiniz
+    allow_origins=["*"],
     allow_methods=["GET"],
     allow_headers=["*"],
 )
@@ -16,28 +17,40 @@ app.add_middleware(
 def home():
     return {"status": "SS Yazılım Video API Aktif"}
 
+def get_ydl_opts():
+    opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "format": "best[ext=mp4]/best",
+        # YouTube bot engelini aşmak için mobil istemci simülasyonu
+        "extractor_args": {
+            "youtube": {
+                "player_client": ["android", "ios", "mweb"],
+                "player_skip": ["webpage", "configs"]
+            }
+        },
+        "http_headers": {
+            "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+        }
+    }
+    # Eğer cookies.txt dosyası yüklüyse otomatik kullanır
+    import os
+    if os.path.exists("cookies.txt"):
+        opts["cookiefile"] = "cookies.txt"
+    return opts
+
 @app.get("/api/info")
 def get_video_info(url: str):
     if not url:
         raise HTTPException(status_code=400, detail="URL gerekli")
 
-    ydl_opts = {
-        "quiet": True,
-        "no_warnings": True,
-        "format": "best[ext=mp4]/best",
-    }
-
     try:
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        with yt_dlp.YoutubeDL(get_ydl_opts()) as ydl:
             info = ydl.extract_info(url, download=False)
-            
-            # Doğrudan indirilebilir MP4 bağlantısını ve başlığı al
-            video_url = info.get("url")
             title = info.get("title", "ss-video")
             thumbnail = info.get("thumbnail", "")
-            duration = info.get("duration", 0)
+            video_url = info.get("url")
 
-            # Alternatif formatları listele
             formats = []
             for f in info.get("formats", []):
                 if f.get("ext") == "mp4" and f.get("acodec") != "none" and f.get("vcodec") != "none":
@@ -46,13 +59,14 @@ def get_video_info(url: str):
                         "url": f.get("url")
                     })
 
+            selected_formats = formats[-2:] if formats else [{"quality": "HD MP4", "url": video_url}]
+
             return {
                 "success": True,
                 "title": title,
                 "thumbnail": thumbnail,
-                "duration": duration,
-                "direct_url": video_url,
-                "formats": formats[-3:] if formats else [{"quality": "HD MP4", "url": video_url}]
+                "direct_url": selected_formats[-1]["url"],
+                "formats": selected_formats
             }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Video çözümlenemedi: {str(e)}")
