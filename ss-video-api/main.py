@@ -11,7 +11,7 @@ app = FastAPI(title="SS Yazılım Video API")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_methods=["GET"],
+    allow_methods=["*"],
     allow_headers=["*"],
 )
 
@@ -19,7 +19,11 @@ app.add_middleware(
 def home():
     return {"status": "SS Yazılım Video API Aktif"}
 
-def get_ydl_opts(url: str):
+@app.get("/api/info")
+def get_video_info(url: str):
+    if not url:
+        raise HTTPException(status_code=400, detail="URL gerekli")
+
     opts = {
         "quiet": True,
         "no_warnings": True,
@@ -28,26 +32,11 @@ def get_ydl_opts(url: str):
     if os.path.exists("cookies.txt"):
         opts["cookiefile"] = "cookies.txt"
 
-    # YouTube için özel esnek format ve web/mweb uyumu
-    if "youtube.com" in url.lower() or "youtu.be" in url.lower():
-        opts["format"] = "best[ext=mp4]/best"
-        opts["extractor_args"] = {
-            "youtube": {
-                "player_client": ["web", "mweb", "android"]
-            }
-        }
-    return opts
-
-@app.get("/api/info")
-def get_video_info(url: str):
-    if not url:
-        raise HTTPException(status_code=400, detail="URL gerekli")
-
     try:
-        with yt_dlp.YoutubeDL(get_ydl_opts(url)) as ydl:
+        with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=False)
             raw_title = info.get("title", "ss-video")
-            safe_title = re.sub(r'[\\/*?:"<>|]', "", raw_title)[:60].strip() or "ss-video"
+            safe_title = re.sub(r'[\\/*?:"<>|]', "", raw_title)[:50].strip() or "ss-video"
             thumbnail = info.get("thumbnail", "")
             video_url = info.get("url")
 
@@ -62,14 +51,12 @@ def get_video_info(url: str):
             if not formats and video_url:
                 formats = [{"quality": "Orijinal HD MP4", "url": video_url}]
 
-            selected_formats = formats[-2:] if formats else [{"quality": "HD MP4", "url": video_url}]
-
             return {
                 "success": True,
                 "title": safe_title,
                 "thumbnail": thumbnail,
-                "direct_url": selected_formats[-1]["url"],
-                "formats": selected_formats
+                "direct_url": formats[-1]["url"],
+                "formats": formats[-2:]
             }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Video çözümlenemedi: {str(e)}")
@@ -77,7 +64,7 @@ def get_video_info(url: str):
 @app.get("/api/download")
 def download_video(video_url: str, title: str = "ss-video"):
     if not video_url:
-        raise HTTPException(status_code=400, detail="Video akış adresi eksik")
+        raise HTTPException(status_code=400, detail="Video adresi eksik")
 
     try:
         req = urllib.request.Request(
@@ -86,19 +73,22 @@ def download_video(video_url: str, title: str = "ss-video"):
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
             }
         )
-        remote_stream = urllib.request.urlopen(req, timeout=30)
+        remote_stream = urllib.request.urlopen(req, timeout=25)
 
         def iterfile():
-            while True:
-                chunk = remote_stream.read(65536)
-                if not chunk:
-                    break
-                yield chunk
+            try:
+                while True:
+                    chunk = remote_stream.read(32768)
+                    if not chunk:
+                        break
+                    yield chunk
+            finally:
+                remote_stream.close()
 
-        safe_filename = re.sub(r'[^a-zA-Z0-9_-]', '_', title)[:50] or "ss-video"
+        safe_filename = re.sub(r'[^a-zA-Z0-9_-]', '_', title)[:40] or "ss-video"
         headers = {
             "Content-Disposition": f'attachment; filename="{safe_filename}.mp4"'
         }
         return StreamingResponse(iterfile(), media_type="video/mp4", headers=headers)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"İndirme akışı başlatılamadı: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"İndirme hatası: {str(e)}")
