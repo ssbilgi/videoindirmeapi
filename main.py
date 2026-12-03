@@ -19,18 +19,23 @@ app.add_middleware(
 def home():
     return {"status": "SS Yazılım Video API Aktif"}
 
-def get_ydl_opts():
+def get_ydl_opts(url: str):
     opts = {
         "quiet": True,
         "no_warnings": True,
-        # Hem YouTube hem Instagram için en uyumlu esnek format seçimi
-        "format": "best[ext=mp4][acodec!=none][vcodec!=none]/best[ext=mp4]/best",
-        "http_headers": {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-        }
+        "format": "best",
     }
     if os.path.exists("cookies.txt"):
         opts["cookiefile"] = "cookies.txt"
+
+    # YouTube için özel esnek format ve web/mweb uyumu
+    if "youtube.com" in url.lower() or "youtu.be" in url.lower():
+        opts["format"] = "best[ext=mp4]/best"
+        opts["extractor_args"] = {
+            "youtube": {
+                "player_client": ["web", "mweb", "android"]
+            }
+        }
     return opts
 
 @app.get("/api/info")
@@ -39,10 +44,9 @@ def get_video_info(url: str):
         raise HTTPException(status_code=400, detail="URL gerekli")
 
     try:
-        with yt_dlp.YoutubeDL(get_ydl_opts()) as ydl:
+        with yt_dlp.YoutubeDL(get_ydl_opts(url)) as ydl:
             info = ydl.extract_info(url, download=False)
             raw_title = info.get("title", "ss-video")
-            # Dosya adı için güvenli karakter temizliği
             safe_title = re.sub(r'[\\/*?:"<>|]', "", raw_title)[:60].strip() or "ss-video"
             thumbnail = info.get("thumbnail", "")
             video_url = info.get("url")
@@ -54,6 +58,9 @@ def get_video_info(url: str):
                         "quality": f.get("format_note") or f"{f.get('height', 'HD')}p",
                         "url": f.get("url")
                     })
+
+            if not formats and video_url:
+                formats = [{"quality": "Orijinal HD MP4", "url": video_url}]
 
             selected_formats = formats[-2:] if formats else [{"quality": "HD MP4", "url": video_url}]
 
@@ -67,7 +74,6 @@ def get_video_info(url: str):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Video çözümlenemedi: {str(e)}")
 
-# Yeni sekme açmadan doğrudan cihazına .mp4 olarak indirten uç nokta
 @app.get("/api/download")
 def download_video(video_url: str, title: str = "ss-video"):
     if not video_url:
